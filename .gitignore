@@ -1,0 +1,10 @@
+/target/
+*.class
+.DS_Store
+.idea/
+*.iml
+.project
+.classpath
+.settings/
+dependency-reduced-pom.xml
+benchmark_results.json

@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Distributed Rate Limiter Dashboard</title>
+    <link rel="stylesheet" href="/index.css">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="glow-bg"></div>
+    <div class="app-container">
+        <!-- Sidebar / Navigation -->
+        <header class="app-header">
+            <div class="logo-area">
+                <span class="logo-dot"></span>
+                <h1>AegisFlow <span class="accent-text">Limiter</span></h1>
+            </div>
+            <nav class="nav-links">
+                <a href="#realtime" class="nav-item active">Real-Time Metrics</a>
+                <a href="#benchmarks" class="nav-item">Concurrency Benchmarks</a>
+            </nav>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- REALTIME METRICS SECTION -->
+            <section id="realtime" class="dashboard-section">
+                <div class="section-header">
+                    <h2>Real-Time Monitor</h2>
+                    <div class="status-indicator">
+                        <span class="pulse-dot"></span>
+                        <span class="status-text">Server Active</span>
+                    </div>
+                </div>
+
+                <div class="metrics-grid">
+                    <div class="metric-card">
+                        <div class="metric-label">Request Rate</div>
+                        <div class="metric-value" id="rps-val">0.0 <span class="unit">RPS</span></div>
+                        <div class="metric-desc">Sliding window throughput</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-label">Accepted / Rejected</div>
+                        <div class="metric-value-split">
+                            <span class="success-text" id="acc-val">0</span>
+                            <span class="divider">/</span>
+                            <span class="error-text" id="rej-val">0</span>
+                        </div>
+                        <div class="metric-desc">Total processed calls</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-label">Latency (p99)</div>
+                        <div class="metric-value" id="p99-val">0.0 <span class="unit">ms</span></div>
+                        <div class="metric-desc">Tail end latency</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-label">System Stats</div>
+                        <div class="metric-value-small">
+                            Active Threads: <span class="highlight" id="threads-val">0</span><br>
+                            Queue Load: <span class="highlight" id="queue-val">0 / 0</span>
+                        </div>
+                        <div class="metric-desc">Server thread pool utilization</div>
+                    </div>
+                </div>
+
+                <div class="charts-row">
+                    <div class="chart-container card">
+                        <h3>Throughput (RPS)</h3>
+                        <canvas id="rpsChart"></canvas>
+                    </div>
+                    <div class="chart-container card">
+                        <h3>Latency Distribution (Percentiles)</h3>
+                        <canvas id="latencyChart"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- BENCHMARK SECTION -->
+            <section id="benchmarks" class="dashboard-section card" style="margin-top: 30px;">
+                <div class="section-header">
+                    <h2>Concurrency Benchmark Suite</h2>
+                    <span class="badge">Static Results</span>
+                </div>
+
+                <div class="tabs-container">
+                    <div class="tab active" onclick="switchTab('threading')">Threading (Raw vs Pool)</div>
+                    <div class="tab" onclick="switchTab('locking')">Locking Strategies</div>
+                    <div class="tab" onclick="switchTab('collections')">Collections & Races</div>
+                </div>
+
+                <!-- Threading Tab Content -->
+                <div id="tab-threading" class="tab-content active">
+                    <div class="comparison-grid">
+                        <div class="chart-box">
+                            <h4>Execution Time (lower is better)</h4>
+                            <canvas id="threadTimeChart"></canvas>
+                        </div>
+                        <div class="chart-box">
+                            <h4>Peak Memory Usage (lower is better)</h4>
+                            <canvas id="threadMemChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Task Load</th>
+                                    <th>Raw Thread Duration (ms)</th>
+                                    <th>Thread Pool Duration (ms)</th>
+                                    <th>Speedup Factor</th>
+                                    <th>Raw Threads OOMs</th>
+                                </tr>
+                            </thead>
+                            <tbody id="threading-table-body">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Locking Tab Content -->
+                <div id="tab-locking" class="tab-content">
+                    <div class="comparison-grid">
+                        <div class="chart-box" style="flex: 2;">
+                            <h4>Throughput (operations / sec)</h4>
+                            <canvas id="lockingThroughputChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Strategy</th>
+                                    <th>Total Time (ms)</th>
+                                    <th>Throughput (ops/sec)</th>
+                                    <th>p50 Latency (ns)</th>
+                                    <th>p95 Latency (ns)</th>
+                                    <th>p99 Latency (ns)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="locking-table-body">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Collections Tab Content -->
+                <div id="tab-collections" class="tab-content">
+                    <div class="metrics-row">
+                        <div class="small-card">
+                            <h4>Race Condition Results</h4>
+                            <ul class="stats-list">
+                                <li>Expected Count: <span id="rc-expected" class="highlight">0</span></li>
+                                <li>Unsafe Counter: <span id="rc-unsafe" class="error-text">0</span></li>
+                                <li>Data Corruption: <span id="rc-corrupt" class="error-text">0%</span></li>
+                                <li>Atomic Counter: <span id="rc-atomic" class="success-text">0</span></li>
+                                <li>Speed Comparison: 
+                                    <div class="sub-text">Unsafe: <span id="rc-unsafe-time">0</span> ms | Atomic: <span id="rc-atomic-time">0</span> ms</div>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <div class="small-card">
+                            <h4>HashMap vs ConcurrentHashMap</h4>
+                            <ul class="stats-list">
+                                <li>Total Writes Submitted: <span id="col-expected" class="highlight">0</span></li>
+                                <li>HashMap Final Size: <span id="col-unsafe" class="error-text">0</span></li>
+                                <li>HashMap Write Failures: <span id="col-unsafe-err" class="error-text">0</span></li>
+                                <li>ConcurrentHashMap Size: <span id="col-atomic" class="success-text">0</span></li>
+                                <li>Speed Comparison: 
+                                    <div class="sub-text">HashMap: <span id="col-unsafe-time">0</span> ms | CHM: <span id="col-atomic-time">0</span> ms</div>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        // Tab switching logic
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            
+            // Find click event source or map manually
+            const tabElements = document.querySelectorAll('.tab');
+            if (tabId === 'threading') tabElements[0].classList.add('active');
+            if (tabId === 'locking') tabElements[1].classList.add('active');
+            if (tabId === 'collections') tabElements[2].classList.add('active');
+
+            document.getElementById('tab-' + tabId).classList.add('active');
+        }
+
+        // Charts initialization
+        const rpsCtx = document.getElementById('rpsChart').getContext('2d');
+        const rpsChart = new Chart(rpsCtx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'RPS',
+                    borderColor: '#10b981',
+                    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                    borderWidth: 2,
+                    data: [],
+                    fill: true,
+                    tension: 0.4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { grid: { color: 'rgba(255, 255, 255, 0.05)' }, ticks: { color: '#94a3b8' } },
+                    y: { grid: { color: 'rgba(255, 255, 255, 0.05)' }, ticks: { color: '#94a3b8' } }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        const latCtx = document.getElementById('latencyChart').getContext('2d');
+        const latencyChart = new Chart(latCtx, {
+            type: 'bar',
+            data: {
+                labels: ['p50', 'p95', 'p99'],
+                datasets: [{
+                    label: 'Latency (ms)',
+                    backgroundColor: ['#6366f1', '#a855f7', '#ec4899'],
+                    data: [0, 0, 0]
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { ticks: { color: '#94a3b8' } },
+                    y: { grid: { color: 'rgba(255, 255, 255, 0.05)' }, ticks: { color: '#94a3b8' } }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        // Realtime Polling
+        function pollMetrics() {
+            fetch('/api/metrics')
+                .then(res => res.json())
+                .then(data => {
+                    document.getElementById('rps-val').innerHTML = data.recentRps.toFixed(1) + ' <span class="unit">RPS</span>';
+                    document.getElementById('acc-val').innerText = data.acceptedRequests;
+                    document.getElementById('rej-val').innerText = data.rejectedRequests;
+                    document.getElementById('p99-val').innerHTML = (data.p99LatencyNs / 1000000.0).toFixed(2) + ' <span class="unit">ms</span>';
+                    document.getElementById('threads-val').innerText = data.activeConnections;
+                    document.getElementById('queue-val').innerText = data.queueSize + ' / ' + data.queueCapacity;
+
+                    // Update live throughput chart
+                    const timeLabel = new Date().toLocaleTimeString();
+                    rpsChart.data.labels.push(timeLabel);
+                    rpsChart.data.datasets[0].data.push(data.recentRps);
+                    if (rpsChart.data.labels.length > 20) {
+                        rpsChart.data.labels.shift();
+                        rpsChart.data.datasets[0].data.shift();
+                    }
+                    rpsChart.update();
+
+                    // Update latency distribution
+                    latencyChart.data.datasets[0].data = [
+                        data.p50LatencyNs / 1000000.0,
+                        data.p95LatencyNs / 1000000.0,
+                        data.p99LatencyNs / 1000000.0
+                    ];
+                    latencyChart.update();
+                })
+                .catch(err => console.error("Error polling metrics:", err));
+        }
+
+        // Fetch static benchmarks once
+        function loadBenchmarks() {
+            fetch('/api/benchmarks')
+                .then(res => res.json())
+                .then(data => {
+                    if (!data.threadPool) return;
+
+                    // Populate Threading
+                    const tpTable = document.getElementById('threading-table-body');
+                    tpTable.innerHTML = '';
+                    const labels = [];
+                    const rawTimes = [];
+                    const poolTimes = [];
+                    const rawMems = [];
+                    const poolMems = [];
+
+                    data.threadPool.forEach(item => {
+                        labels.push(item.taskCount + ' Tasks');
+                        rawTimes.push(item.rawThreadTimeMs);
+                        poolTimes.push(item.threadPoolTimeMs);
+                        rawMems.push(item.rawThreadMemoryMb);
+                        poolMems.push(item.threadPoolMemoryMb);
+
+                        const speedup = (item.rawThreadTimeMs / Math.max(1, item.threadPoolTimeMs)).toFixed(1);
+                        const row = `<tr>
+                            <td>${item.taskCount}</td>
+                            <td>${item.rawThreadTimeMs} ms</td>
+                            <td>${item.threadPoolTimeMs} ms</td>
+                            <td class="success-text font-bold">${speedup}x faster</td>
+                            <td class="${item.rawThreadOomCount > 0 ? 'error-text' : ''}">${item.rawThreadOomCount}</td>
+                        </tr>`;
+                        tpTable.innerHTML += row;
+                    });
+
+                    // Render Threading Charts
+                    new Chart(document.getElementById('threadTimeChart').getContext('2d'), {
+                        type: 'bar',
+                        data: {
+                            labels: labels,
+                            datasets: [
+                                { label: 'Raw Thread', backgroundColor: '#f43f5e', data: rawTimes },
+                                { label: 'Thread Pool', backgroundColor: '#10b981', data: poolTimes }
+                            ]
+                        },
+                        options: { responsive: true, scales: { y: { grid: { color: 'rgba(255, 255, 255, 0.05)' } } } }
+                    });
+
+                    new Chart(document.getElementById('threadMemChart').getContext('2d'), {
+                        type: 'bar',
+                        data: {
+                            labels: labels,
+                            datasets: [
+                                { label: 'Raw Thread', backgroundColor: '#f43f5e', data: rawMems },
+                                { label: 'Thread Pool', backgroundColor: '#10b981', data: poolMems }
+                            ]
+                        },
+                        options: { responsive: true, scales: { y: { grid: { color: 'rgba(255, 255, 255, 0.05)' } } } }
+                    });
+
+                    // Populate Locking
+                    const lockTable = document.getElementById('locking-table-body');
+                    lockTable.innerHTML = '';
+                    const lockLabels = [];
+                    const lockTps = [];
+
+                    data.locking.forEach(item => {
+                        lockLabels.push(item.strategy);
+                        lockTps.push(item.throughputOpsPerSec);
+
+                        const row = `<tr>
+                            <td class="font-bold">${item.strategy}</td>
+                            <td>${item.totalTimeMs} ms</td>
+                            <td>${item.throughputOpsPerSec.toLocaleString(undefined, {maximumFractionDigits: 0})}</td>
+                            <td>${item.p50LatencyNs.toLocaleString(undefined, {maximumFractionDigits: 0})} ns</td>
+                            <td>${item.p95LatencyNs.toLocaleString(undefined, {maximumFractionDigits: 0})} ns</td>
+                            <td>${item.p99LatencyNs.toLocaleString(undefined, {maximumFractionDigits: 0})} ns</td>
+                        </tr>`;
+                        lockTable.innerHTML += row;
+                    });
+
+                    // Render Locking Chart
+                    new Chart(document.getElementById('lockingThroughputChart').getContext('2d'), {
+                        type: 'bar',
+                        data: {
+                            labels: lockLabels,
+                            datasets: [{
+                                label: 'Operations / sec',
+                                backgroundColor: ['#ef4444', '#f59e0b', '#10b981'],
+                                data: lockTps
+                            }]
+                        },
+                        options: { responsive: true, scales: { y: { grid: { color: 'rgba(255, 255, 255, 0.05)' } } } }
+                    });
+
+                    // Populate Collections and Race Condition
+                    const rc = data.raceCondition;
+                    document.getElementById('rc-expected').innerText = rc.expected.toLocaleString();
+                    document.getElementById('rc-unsafe').innerText = rc.unsafeActual.toLocaleString();
+                    document.getElementById('rc-corrupt').innerText = rc.dataCorruptionPercent.toFixed(2) + '%';
+                    document.getElementById('rc-atomic').innerText = rc.atomicActual.toLocaleString();
+                    document.getElementById('rc-unsafe-time').innerText = rc.unsafeTimeMs;
+                    document.getElementById('rc-atomic-time').innerText = rc.atomicTimeMs;
+
+                    const col = data.collection;
+                    document.getElementById('col-expected').innerText = col.expectedSize.toLocaleString();
+                    document.getElementById('col-unsafe').innerText = col.hashMapSize === -1 ? 'Corrupted / Read Fail' : col.hashMapSize.toLocaleString();
+                    document.getElementById('col-unsafe-err').innerText = col.hashMapExceptions + (col.hashMapTimedOut ? ' (Timed Out)' : '');
+                    document.getElementById('col-atomic').innerText = col.concurrentHashMapSize.toLocaleString();
+                    document.getElementById('col-unsafe-time').innerText = col.hashMapTimeMs;
+                    document.getElementById('col-atomic-time').innerText = col.concurrentHashMapTimeMs;
+                })
+                .catch(err => console.error("Error loading benchmarks:", err));
+        }
+
+        // Start polling loop
+        setInterval(pollMetrics, 1000);
+        loadBenchmarks();
+    </script>
+</body>
+</html>

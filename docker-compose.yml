@@ -1,0 +1,39 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: rate-limiter-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  limiter-1:
+    build: .
+    container_name: rate-limiter-service-1
+    command: ["server", "--port", "50051", "--redis-host", "redis", "--redis-port", "6379", "--dashboard-port", "8080", "--algorithm", "sliding"]
+    ports:
+      - "50051:50051"
+      - "8080:8080"
+    volumes:
+      - ./benchmark_results.json:/app/benchmark_results.json:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  limiter-2:
+    build: .
+    container_name: rate-limiter-service-2
+    command: ["server", "--port", "50052", "--redis-host", "redis", "--redis-port", "6379", "--dashboard-port", "8081", "--algorithm", "sliding"]
+    ports:
+      - "50052:50052"
+      - "8081:8081"
+    volumes:
+      - ./benchmark_results.json:/app/benchmark_results.json:ro
+    depends_on:
+      redis:
+        condition: service_healthy
